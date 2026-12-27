@@ -673,6 +673,9 @@ fn probe_initial() -> Option<ConnectedService> {
 }
 
 fn server_flags() -> (bool, bool) {
+    // The fork uses its own XDG roots and bundled service. The upstream debug
+    // isolation switch instead looks for a dev-only CLI on a wildcard port.
+    if option_env!("OPENCODE_RUNE_BUILD_CHANNEL").is_some() { return (false, false); }
     let packaged = !cfg!(debug_assertions);
     let flag = |k: &str| std::env::var_os(k).is_some_and(|v| v == "1");
     let reuse = !packaged && flag("OPENCODE_DESKTOP_REUSE_SERVER");
@@ -688,7 +691,7 @@ fn registration_file(reuse: bool, isolated: bool, env: Option<&BTreeMap<String, 
         }
         return service::state_dir_with(var).map(|d| d.join("opencode").join("service.json"));
     }
-    let state = if isolated { host::data_dir()? } else { service::state_dir_with(var)? };
+    let state = if isolated { host::data_dir()? } else { host::data_dir()?.join("engine/state") };
     let name = opencode_kit::local_service::registration_filename(var);
     Some(state.join("opencode").join(name))
 }
@@ -709,6 +712,7 @@ fn ensure_service(mode: ConnectMode, policy: VersionPolicy, disposed: &AtomicBoo
             keys.join(", ")
         );
         shell_env::apply_saved_service_env(&mut env, saved);
+        shell_env::apply_engine_profile(&mut env);
     }
 
     let bundled_version = if reuse || !resolved.bundled { None } else { resolved.version.clone() };
@@ -731,13 +735,9 @@ fn ensure_service(mode: ConnectMode, policy: VersionPolicy, disposed: &AtomicBoo
     let mut command = resolved.command.clone();
     command.push("serve".into());
     command.push("--service".into());
-    if isolated {
-        // 0x0c0c = 3084 (background-service.ts:67): fixed port prevents two isolated servers
-        // from booting against the same database.
-        command.push("--hostname".into());
-        command.push("0.0.0.0".into());
-        command.push("--port".into());
-        command.push(0x0c0c_u16.to_string());
+    if !reuse {
+        // Use a different loopback port from upstream even when both are running.
+        command.extend(["--hostname".into(), "127.0.0.1".into(), "--port".into(), "27157".into()]);
     }
 
     let run = |req_version: Option<&str>| {

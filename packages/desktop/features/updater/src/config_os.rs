@@ -292,6 +292,9 @@ pub(crate) fn linux_apply_config() -> rune_update::linux::LinuxUpdateConfig {
 
 /// Constructs the active OS platform updater backend on the background worker thread.
 pub(crate) fn make_platform() -> Option<Arc<dyn Platform>> {
+    if !crate::SELF_UPDATE_ENABLED {
+        return None;
+    }
     let (exe, updates) = (std::env::current_exe().ok()?, crate::updates_dir()?);
     let service = active_service_url();
     if !allowed_update_url(&service) {
@@ -339,10 +342,10 @@ pub(crate) fn make_platform() -> Option<Arc<dyn Platform>> {
                 let skip_gk = debug_skip_gatekeeper() && is_loopback_http(&service);
                 let mac_cfg = rune_update::macos::MacUpdateConfig {
                     warm: mac_warm_config(),
-                    legacy_stage_slug: Some("OpenCode-Rune".to_owned()),
+                    legacy_stage_slug: None,
                     skip_gatekeeper: skip_gk,
                     require_gatekeeper: Some(!skip_gk),
-                    auto_install_env: Some("OPENCODE_RUNE_AUTO_INSTALL_ON_READY".to_owned()),
+                    auto_install_env: None,
                     allow_any_bundle_id: false,
                     allowed_bundle_ids: Vec::new(),
                     preferred_targets: Vec::new(),

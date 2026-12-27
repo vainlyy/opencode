@@ -416,6 +416,7 @@ fn contents(s: &App, p: &Pal, top: f32, peek_shown: bool, inputs: impl std::hash
             col().key("sidebar-list").w_full().grow(1.0).shrink().min_h(0.0).child(list(s, p))
         }))
         .children(selection::bar(s, p))
+        .children(super::account::sidebar(s, p))
         .children({
             let footers = crate::plugin_host::sidebar_footer_slots(s, p);
             (!footers.is_empty()).then(|| {

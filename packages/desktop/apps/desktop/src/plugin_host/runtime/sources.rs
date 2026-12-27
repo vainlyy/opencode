@@ -518,13 +518,8 @@ pub fn scan_roots() -> Vec<(Tier, PathBuf)> {
                 push(Tier::User, parent.join("rune-opencode").join("plugins"));
             }
         }
-        if let Some(cfg_dir) = std::env::var_os("OPENCODE_CONFIG_DIR").filter(|v| !v.is_empty()) {
-            push(Tier::User, PathBuf::from(cfg_dir).join("plugins"));
-        } else {
-            let home = (env.home_dir)();
-            if !home.is_empty() {
-                push(Tier::User, PathBuf::from(home).join(".config").join("opencode").join("plugins"));
-            }
+        if let Some(data) = (env.data_dir)() {
+            push(Tier::User, data.join("engine/config/opencode/plugins"));
         }
         tiers
     }

@@ -550,22 +550,12 @@ fn merge_into(out: &mut BTreeMap<String, Value>, id: &str, val: &Value) {
 
 #[cfg(not(target_arch = "wasm32"))]
 fn local_option_dirs() -> Vec<PathBuf> {
-    let mut dirs: Vec<PathBuf> = Vec::with_capacity(3);
-    // Keep the last occurrence of any duplicate path because `load_all_local_options`
-    // merges entries in order with later directories overriding earlier ones.
-    let mut push_last = |p: PathBuf| {
-        dirs.retain(|d| d.as_path() != p.as_path());
-        dirs.push(p);
-    };
-    if let Some(cfg_dir) = std::env::var_os("OPENCODE_CONFIG_DIR").filter(|v| !v.is_empty()) {
-        push_last(PathBuf::from(cfg_dir));
-    }
-    let home = crate::dirs::home();
-    if !home.is_empty() {
-        push_last(PathBuf::from(&home).join(".config").join("opencode"));
+    let mut dirs = Vec::new();
+    if let Some(data) = crate::dirs::data() {
+        dirs.push(data.join("engine/config/opencode"));
     }
     if let Some(cfg) = crate::dirs::config() {
-        push_last(cfg);
+        dirs.push(cfg);
     }
     dirs
 }

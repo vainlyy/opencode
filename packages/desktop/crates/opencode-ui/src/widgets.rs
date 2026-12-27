@@ -127,6 +127,9 @@ pub static DIALOG_CLOSE: Icon = Icon {
 /// A provider's 16 pt mark (`ProviderModelIcon`): OpenCode's logo, the provider's own icon by
 /// id (less a `console-` prefix), else Desktop's custom provider mark.
 pub fn provider_mark(id: &str, color: Color) -> El {
+    if id == "nolimitsai" {
+        return crate::brand::mark(16.0);
+    }
     if id == "opencode" {
         return icon(&OPENCODE_LOGO, 16.0).color(color);
     }
@@ -262,6 +265,11 @@ pub fn submit_surface(base: El, p: &Pal, live: bool) -> El {
 
 /// A dialog's scrim and centring layer; the card's modal callback handles outside presses.
 pub fn modal(key: &str, p: &Pal, dialog: El, top: Option<f32>) -> Vec<El> {
+    modal_with_scrim(key, p.scrim, dialog, top)
+}
+
+/// A launch dialog can cover the workspace while retaining normal modal focus.
+pub fn modal_with_scrim(key: &str, background: Color, dialog: El, top: Option<f32>) -> Vec<El> {
     let [safe_top, safe_right, safe_bottom, safe_left] = crate::style::safe_area();
     let scrim = with_prefixed_key(key, "-scrim", |k| el().key(k));
     let scrim = if safe_top + safe_right + safe_bottom + safe_left > 0.0 {
@@ -269,7 +277,7 @@ pub fn modal(key: &str, p: &Pal, dialog: El, top: Option<f32>) -> Vec<El> {
     } else {
         scrim.absolute(0.0, 0.0).w_full().h_full()
     }
-    .fill(p.scrim)
+    .fill(background)
     .transition(crate::dialog::scrim_transition())
     .enter_in_instant();
     let layer = with_prefixed_key(key, "-modal", |k| col().key(k)).items_center().transition(crate::dialog::transition()).enter_in_instant();

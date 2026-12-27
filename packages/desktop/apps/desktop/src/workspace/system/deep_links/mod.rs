@@ -1,5 +1,5 @@
 //! Links opened with the app (`App::on_open_url`) use `launch::product`'s scheme:
-//! `opencode://` on stable and `opencode-rune://` on dev.
+//! `nolimitsai://` on stable and `nolimitsai-local://`-style per-channel schemes on dev/beta.
 //!
 //! - `open-project?directory=<folder>` (and the older `open?project=<folder>`) asks the user to
 //!   confirm opening `<folder>` before adding it as a project (`opencode#65803`,
@@ -266,7 +266,7 @@ fn advance_confirm(attempt: u64, mut queued: Vec<Queued>) -> DeepLinkConfirm {
 /// A message may have been written by a different build. Only session addresses
 /// are portable; never dispatch other app actions from Markdown.
 pub(crate) fn message_session(url: &str) -> Option<&str> {
-    session::link_id(url, &["opencode-rune", "opencode", "rune"])
+    session::link_id(url, &["nolimitsai", "opencode-rune", "opencode", "rune"])
 }
 
 pub(crate) fn open_message_session(s: &mut App, id: &str, tx: &mut Tx) {

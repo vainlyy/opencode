@@ -123,6 +123,7 @@ fn render(s: &App, p: &Pal, from_settings: bool, dir: Option<&str>) -> Vec<El> {
 
 /// Bottom fade and centered hint over Home's scroller when nothing is connected.
 pub(super) fn tip(s: &App, p: &Pal) -> Vec<El> {
+    if super::super::account::local(s) { return Vec::new(); }
     render(s, p, true, None)
 }
 

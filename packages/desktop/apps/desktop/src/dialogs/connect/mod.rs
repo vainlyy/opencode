@@ -521,6 +521,7 @@ impl Feature<App> for ConnectFeature {
             };
         }
         builder.register_slot(&CONNECT).register_slot(&CATALOGS).register_slot(&CONNECT_SPLIT);
+        crate::view::account::register(builder);
         builder.add_setup("connect.split_waker", |s, w| {
             s.kernel.slots.get_or_default_mut_untracked(&CONNECT_SPLIT).set_waker(w);
         });

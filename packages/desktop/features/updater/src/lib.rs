@@ -7,8 +7,37 @@
 
 #![forbid(unsafe_code)]
 
+/// NoLimitsAI is distributed manually. A user preference, inherited OpenCode environment
+/// or harness feed cannot enable the upstream replacement service for this build.
+const SELF_UPDATE_ENABLED: bool = false;
+
 #[cfg(any(windows, target_os = "macos", target_os = "linux"))]
-pub mod apply;
+#[path = "apply.rs"]
+mod platform_apply;
+
+#[cfg(any(windows, target_os = "macos", target_os = "linux"))]
+pub mod apply {
+    /// The helper runs before the regular updater policy gate. Refuse an update invocation
+    /// before it can open a profile, wait for another process or swap a bundle.
+    pub fn run_if_asked_with(
+        data_dir: impl FnOnce() -> Option<std::path::PathBuf>,
+        #[cfg(windows)] product: impl FnOnce() -> win_install::Product + 'static,
+    ) {
+        if !super::SELF_UPDATE_ENABLED {
+            if std::env::args().nth(1).as_deref() == Some("--apply-update") {
+                std::process::exit(1);
+            }
+            let _ = data_dir;
+            #[cfg(windows)]
+            let _ = product;
+            return;
+        }
+        #[cfg(windows)]
+        super::platform_apply::run_if_asked_with(data_dir, product);
+        #[cfg(not(windows))]
+        super::platform_apply::run_if_asked_with(data_dir);
+    }
+}
 #[cfg(not(target_arch = "wasm32"))]
 mod config;
 #[cfg(not(target_arch = "wasm32"))]
@@ -112,8 +141,17 @@ pub trait UpdaterHost: opencode_kernel::AppEnv + opencode_kernel::AppFeedback {
     }
 }
 
+/// NoLimitsAI has no application replacement service. Keep the host adapter available for
+/// source compatibility while making the startup path a deliberate no-op.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn start_if_packaged(s: &mut dyn UpdaterHost) {
+    if SELF_UPDATE_ENABLED {
+        host::start_if_packaged(s);
+    }
+}
+
 static CONFIG: OnceLock<UpdaterConfig> = OnceLock::new();
-pub(crate) static AUTO_CHECK_PREF: AtomicBool = AtomicBool::new(true);
+pub(crate) static AUTO_CHECK_PREF: AtomicBool = AtomicBool::new(SELF_UPDATE_ENABLED);
 pub(crate) static INSTALL_ON_QUIT_PREF: AtomicBool = AtomicBool::new(false);
 
 const DEFAULT_BUILD: BuildInfo = BuildInfo {
@@ -121,9 +159,9 @@ const DEFAULT_BUILD: BuildInfo = BuildInfo {
     version: "0.0.0",
     commit: None,
     product_name: match option_env!("OPENCODE_RUNE_BUILD_CHANNEL") {
-        Some(ch) if matches!(ch.as_bytes(), b"stable") => "OpenCode",
-        Some(ch) if matches!(ch.as_bytes(), b"beta") => "OpenCode (Rune) Beta",
-        _ => "OpenCode Dev",
+        Some(ch) if matches!(ch.as_bytes(), b"stable") => "NoLimitsAI",
+        Some(ch) if matches!(ch.as_bytes(), b"beta") => "NoLimitsAI Beta",
+        _ => "NoLimitsAI Dev",
     },
 };
 
@@ -163,15 +201,23 @@ pub fn default_plain_error(e: &str) -> String {
 }
 
 pub fn auto_check_enabled() -> bool {
-    AUTO_CHECK_PREF.load(Ordering::Acquire)
+    SELF_UPDATE_ENABLED && AUTO_CHECK_PREF.load(Ordering::Acquire)
 }
 
 pub fn install_on_quit_enabled() -> bool {
-    INSTALL_ON_QUIT_PREF.load(Ordering::Acquire)
+    SELF_UPDATE_ENABLED && INSTALL_ON_QUIT_PREF.load(Ordering::Acquire)
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+pub fn supports_install_on_quit(s: &dyn UpdaterHost) -> bool {
+    SELF_UPDATE_ENABLED && host::supports_install_on_quit(s)
 }
 
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) fn updates_dir() -> Option<PathBuf> {
+    if !SELF_UPDATE_ENABLED {
+        return None;
+    }
     (CONFIG.get()?.updates_dir)()
 }
 
