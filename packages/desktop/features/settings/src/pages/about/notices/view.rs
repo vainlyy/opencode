@@ -20,7 +20,7 @@ use super::{
 };
 #[cfg(target_arch = "wasm32")]
 use super::super::split_bridge;
-use super::super::{AboutHost, wire_external_link};
+use super::super::wire_external_link;
 use crate::host::SettingsHost;
 
 const TITLE: TextStyle = TextStyle::new(15.0, 530.0).lh(20.0).tracking(-0.13);
@@ -178,21 +178,21 @@ struct HostNoticesOps<'a, H> {
     cx: &'a Cx<H>,
 }
 
-impl<H: AboutHost> NoticesOps for HostNoticesOps<'_, H> {
+impl<H: SettingsHost + 'static> NoticesOps for HostNoticesOps<'_, H> {
     fn window_size(&self, zoom: f32) -> [f32; 2] { dialog_window(self.cx, zoom) }
     fn scroll(&self, p: &Pal, viewport: El, content: El) -> El { scroller("settings-about-notices").build::<H>(p, viewport, content) }
-    fn close_button(&self, p: &Pal) -> El { <H as AboutHost>::dialog_close_button(p, "about-notices-close", close_tx) }
+    fn close_button(&self, p: &Pal) -> El { crate::dialog_close_button::<H>(p, "about-notices-close", |s, tx| close_tx(s, tx)) }
     fn wire_modal_close(&self, card: El) -> El {
-        card.modal_tx(true, |s: &mut H, tx: &mut Tx| <H as AboutHost>::with_host_mut(s, |h| close_tx(h, tx)))
+        card.modal_tx(true, |s: &mut H, tx: &mut Tx| close_tx(s, tx))
     }
     fn wire_link(&self, el: El) -> El { wire_external_link::<H>(el) }
     fn wire_open_href(&self, el: El, href: String) -> El {
         el.on_press(move |s: &mut H, tx: &mut Tx| {
-            <H as AboutHost>::with_host_mut(s, |h| <H as AboutHost>::open_external(h, &href, tx));
+            crate::open_external(s, &href, tx);
         })
     }
     fn wire_toggle(&self, el: El, id: usize) -> El {
-        el.on_press(move |s: &mut H, tx: &mut Tx| <H as AboutHost>::with_host_mut(s, |h| toggle_disclosure(h, id, tx)))
+        el.on_press(move |s: &mut H, tx: &mut Tx| toggle_disclosure(s, id, tx))
     }
 }
 

@@ -12,6 +12,33 @@ pub fn ink() -> Color { rune::color::hex("#101418").unwrap_or(Color::BLACK) }
 pub fn muted() -> Color { rune::color::hex("#b3c0c4").unwrap_or(Color::WHITE) }
 pub fn line() -> Color { rune::color::hex("#35454f").unwrap_or(Color::BLACK) }
 
+pub(crate) fn apply_palette(p: &mut crate::palette::Pal) {
+    let dark = p.dark;
+    let fallback = p.text;
+    let hex = |h: &str| rune::color::hex(h).unwrap_or(fallback);
+    p.accent = if dark { ice() } else { hex("#00657a") };
+    p.accent_hover = if dark { hex("#a9efff") } else { hex("#004a59") };
+    p.interactive = p.accent;
+    p.v2.icon_accent = p.accent;
+    p.v2.icon_accent_hover = p.accent_hover;
+    p.v2.border_focus = p.accent;
+    p.q.focus = p.accent;
+    p.q.submit = ice();
+    p.q.submit_text = on_ice();
+    p.bg_deep = if dark { ink() } else { hex("#e8eff0") };
+    p.bg_base = if dark { panel() } else { hex("#fbfcfc") };
+    p.layer1 = if dark { hex("#1b252c") } else { Color::WHITE };
+    p.layer2 = if dark { hex("#212c34") } else { hex("#f0f5f6") };
+    p.layer3 = if dark { hex("#293740") } else { hex("#e4edef") };
+    p.border = if dark { line() } else { hex("#c3d2d7") };
+    p.text = if dark { ivory() } else { ink() };
+    p.muted = if dark { muted() } else { hex("#435761") };
+    p.faint = if dark { hex("#95a6ae") } else { hex("#576d76") };
+    p.frost = p.bg_base.alpha(0.92);
+    p.row_active = p.accent.alpha(0.10);
+    p.selection = p.accent.alpha(0.24);
+}
+
 pub fn mark(size: f32) -> El {
     static PATHS: OnceLock<[Path; 3]> = OnceLock::new();
     let [tile, letter, corner] = PATHS.get_or_init(|| [

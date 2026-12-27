@@ -575,28 +575,7 @@ fn build(theme: usize, generation: u64, dark: bool, raised: bool, readable: bool
         },
     };
     if theme == 0 && !palette.forced {
-        use crate::brand;
-        palette.accent = if dark { brand::ice() } else { hex("#00657a") };
-        palette.accent_hover = if dark { hex("#a9efff") } else { hex("#004a59") };
-        palette.interactive = palette.accent;
-        palette.v2.icon_accent = palette.accent;
-        palette.v2.icon_accent_hover = palette.accent_hover;
-        palette.v2.border_focus = palette.accent;
-        palette.q.focus = palette.accent;
-        palette.q.submit = brand::ice();
-        palette.q.submit_text = brand::on_ice();
-        palette.bg_deep = if dark { brand::ink() } else { hex("#e8eff0") };
-        palette.bg_base = if dark { brand::panel() } else { hex("#fbfcfc") };
-        palette.layer1 = if dark { hex("#1b252c") } else { Color::WHITE };
-        palette.layer2 = if dark { hex("#212c34") } else { hex("#f0f5f6") };
-        palette.layer3 = if dark { hex("#293740") } else { hex("#e4edef") };
-        palette.border = if dark { brand::line() } else { hex("#c3d2d7") };
-        palette.text = if dark { brand::ivory() } else { brand::ink() };
-        palette.muted = if dark { brand::muted() } else { hex("#435761") };
-        palette.faint = if dark { hex("#95a6ae") } else { hex("#576d76") };
-        palette.frost = palette.bg_base.alpha(0.92);
-        palette.row_active = palette.accent.alpha(0.10);
-        palette.selection = palette.accent.alpha(0.24);
+        crate::brand::apply_palette(&mut palette);
     }
     palette
 }
