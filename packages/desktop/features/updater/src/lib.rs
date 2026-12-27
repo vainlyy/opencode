@@ -84,8 +84,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 pub use host::{
     Polled, Updater, arm_relaunch_on_quit, diagnostic_snapshot, finish_quit, handoff_quit,
     has_pending_wake, installs_on_quit, is_suppressed, note_wake, poll, poll_owed, set_auto_check,
-    set_install_on_quit, shared_enabled, start_decision, start_if_packaged,
-    supports_install_on_quit, wake_seq,
+    set_install_on_quit, shared_enabled, start_decision, wake_seq,
 };
 #[cfg(not(target_arch = "wasm32"))]
 pub use quit_timing::{

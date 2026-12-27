@@ -20,7 +20,7 @@ Enter-VsDevShell -VsInstallPath $vs -SkipAutomaticLocation -DevCmdArguments '-ar
 Get-Command -CommandType Application -Name bun.exe, cargo.exe, rustc.exe, cl.exe, rc.exe, mt.exe, fxc.exe, dxc.exe |
     Select-Object Name, Source
 
-$env:OPENCODE_VERSION = '2.6.6-nolimits.1'
+$env:OPENCODE_VERSION = '2.6.6-nolimits.2'
 $env:OPENCODE_CHANNEL = 'beta'
 Push-Location $cli
 try {

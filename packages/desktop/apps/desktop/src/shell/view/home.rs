@@ -264,7 +264,7 @@ pub(crate) fn home(s: &App, p: &Pal, [panel_w, panel_h]: [f32; 2], window: [f32;
 }
 
 fn account_bar(s: &App, p: &Pal, max: f32, pad: f32, width: f32) -> El {
-    let bar = if width < 470.0 { col() } else { row().center_y().justify_between() };
+    let bar = if width < 570.0 { col() } else { row().center_y().justify_between() };
     col().key("nl-account-bar").items_center().w_full().child(
         bar.w_full().max_w(max).px(pad).py(12.0).gap(10.0)
             .child(opencode_ui::brand::wordmark(p.dark, 19.0))

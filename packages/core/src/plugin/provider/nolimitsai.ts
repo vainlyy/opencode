@@ -6,12 +6,17 @@ import { Clock, Effect, Option, Schema } from "effect"
 import { App } from "../../app.js"
 import { Credential } from "../../credential.js"
 import { Integration } from "../../integration.js"
+import { IntegrationConnection } from "../../integration/connection.js"
 import { Model } from "../../model.js"
 import { Provider } from "../../provider.js"
+import { ProviderRefresh } from "./refresh.js"
+import { activeCredential } from "./credential-settings.js"
+import { catalog } from "./nolimitsai-catalog.js"
 
 const origin = "https://nolimitsai.net"
 const startURL = `${origin}/api/desktop/pairing/start`
 const exchangeURL = `${origin}/api/desktop/pairing/exchange`
+const modelsURL = `${origin}/v1/models`
 const maxLifetimeSeconds = 10 * 60
 const integrationID = Integration.ID.make("nolimitsai")
 const methodID = Integration.MethodID.make("device")
@@ -37,6 +42,10 @@ const ErrorBody = Schema.Struct({ code: Schema.optional(Schema.String) })
 const decodeStart = Schema.decodeUnknownOption(Schema.fromJsonString(Start))
 const decodeExchange = Schema.decodeUnknownOption(Schema.fromJsonString(Exchange))
 const decodeError = Schema.decodeUnknownOption(Schema.fromJsonString(ErrorBody))
+const ModelsResponse = Schema.Struct({
+  data: Schema.Array(Schema.Struct({ id: Schema.String })),
+})
+const decodeModels = Schema.decodeUnknownOption(Schema.fromJsonString(ModelsResponse))
 
 class TransportError extends Error {
   constructor() {
@@ -45,12 +54,30 @@ class TransportError extends Error {
   }
 }
 
-const seeded = [
-  { id: "gpt-6.3-astra", name: "GPT-6.3 Astra", context: 1_050_000, price: 0.975, cached: 0.09 },
-  { id: "claude-opus-5-5", name: "Claude Opus 5.5", context: 400_000, price: 1.05, cached: 0.105 },
-  { id: "claude-opus-5-5-max", name: "Claude Opus 5.5 Max", context: 128_000, price: 1.2, cached: 0.105 },
-  { id: "glm-5.3-abliterated", name: "GLM-5.3 Abliterated", context: 1_000_000, price: 1.2, cached: 0.375 },
-] as const
+const preferred = "gpt-6.3-astra"
+const known = new Map(catalog.map((item) => [item.id, item]))
+type ListedModel = { readonly id: string }
+
+function modelInfo(item: ListedModel): Model.Info {
+  const id = Model.ID.make(item.id)
+  const info = known.get(item.id)
+  const type = info?.type ?? "chat"
+  return {
+    ...Model.Info.default(providerID, id),
+    type,
+    name: info?.name ?? item.id,
+    limit: { context: info?.context ?? 128_000, output: 32_768 },
+    capabilities: { tools: type === "chat", input: ["text"], output: [type === "chat" ? "text" : type] },
+    compatibility: { reasoningField: "reasoning_content", streamUsage: true },
+    cost: info ? [{
+      input: Money.USDPerMillionTokens.make(info.input),
+      output: Money.USDPerMillionTokens.make(info.output),
+      cache: { read: Money.USDPerMillionTokens.make(info.cached), write: Money.USDPerMillionTokens.zero },
+    }] : [],
+  }
+}
+
+type Discovery = { readonly connection: string; readonly models: readonly ListedModel[] }
 
 const oauth = (app: App.Info) =>
   ({
@@ -72,6 +99,26 @@ export const NoLimitsAIPlugin = define({
       })
       editor.method.update(oauth(ctx.app))
     })
+    // ProviderRefresh only commits a completed load for the still-active account.
+    const discovered = yield* ProviderRefresh.start({
+      integrationID,
+      initial: undefined as Discovery | undefined,
+      active: ctx.integration.connection.active(integrationID),
+      reload: ctx.provider.reload(),
+      load: Effect.fn("NoLimitsAIPlugin.load")(function* (current) {
+        const { connection, credential } = yield* activeCredential(ctx, integrationID)
+        const identity = IntegrationConnection.key(connection)
+        if (!identity) return { connection, value: undefined, poll: false }
+        const previous = current?.connection === identity ? current : undefined
+        const key = credential?.type === "oauth" ? credential.access : credential?.type === "key" ? credential.key : undefined
+        if (!key?.trim()) return { connection, value: previous, poll: true }
+        const result = yield* fetchModels(ctx.app, key).pipe(Effect.result)
+        if (result._tag === "Failure") return { connection, value: previous, poll: true }
+        const models = result.success
+        const unchanged = previous?.models.length === models.length && models.every((item, i) => item.id === previous.models[i].id)
+        return { connection, value: unchanged ? previous : { connection: identity, models }, poll: true }
+      }),
+    })
     yield* ctx.provider.transform((editor) => {
       editor.update(providerID, (provider) => {
         provider.name = "NoLimitsAI"
@@ -83,23 +130,10 @@ export const NoLimitsAIPlugin = define({
           provider: providerID,
         }
       })
-      editor.models.set(
-        providerID,
-        seeded.map((item) => ({
-          ...Model.Info.default(providerID, Model.ID.make(item.id)),
-          name: item.name,
-          limit: { context: item.context, output: 32_768 },
-          capabilities: { tools: true, input: ["text"], output: ["text"] },
-          cost: [{
-            input: Money.USDPerMillionTokens.make(item.price),
-            output: Money.USDPerMillionTokens.make(item.price),
-            cache: { read: Money.USDPerMillionTokens.make(item.cached), write: Money.USDPerMillionTokens.zero },
-          }],
-        })),
-      )
+      editor.models.set(providerID, (discovered.current?.models ?? catalog).map(modelInfo))
     })
     yield* ctx.model.transform((editor) => {
-      if (!editor.default.get() && editor.get(providerID, seeded[0].id)) editor.default.set(providerID, seeded[0].id)
+      if (!editor.default.get() && editor.get(providerID, preferred)) editor.default.set(providerID, preferred)
     })
   }),
 })
@@ -202,6 +236,25 @@ function send(url: string, app: App.Info, body: Record<string, string>, remainin
         signal: AbortSignal.any([signal, AbortSignal.timeout(Math.max(1, Math.floor(Math.min(12_000, remaining))))]),
       }),
     catch: (cause) => (cause instanceof Error && cause.name === "AbortError" ? cause : new TransportError()),
+  })
+}
+
+function fetchModels(app: App.Info, key: string) {
+  return Effect.tryPromise({
+    try: async (signal) => {
+      const response = await fetch(modelsURL, {
+        redirect: "error",
+        headers: { Accept: "application/json", Authorization: `Bearer ${key}`, "User-Agent": App.useragent(app) },
+        signal: AbortSignal.any([signal, AbortSignal.timeout(12_000)]),
+      })
+      if (!response.ok) throw new Error(`NoLimitsAI model listing failed (HTTP ${response.status}).`)
+      const value = Option.getOrUndefined(decodeModels(await response.text()))
+      if (!value) throw new Error("NoLimitsAI returned an invalid model list.")
+      const ids = new Set(value.data.map((item) => item.id.trim()).filter((id) => /^[a-zA-Z0-9][a-zA-Z0-9._/-]{0,159}$/.test(id)))
+      if (!ids.size) throw new Error("NoLimitsAI returned an empty model list.")
+      return Array.from(ids, (id) => ({ id }))
+    },
+    catch: (cause) => (cause instanceof Error ? cause : new TransportError()),
   })
 }
 

@@ -16,6 +16,7 @@ import opencodeContent from "./skill/opencode.md" with { type: "text" }
 import reportContent from "./skill/report.md" with { type: "text" }
 import apiContent from "./skill/opencode-api.md" with { type: "text" }
 import { files } from "./skill/opencode/api.js"
+import { workflows } from "./skill/workflows.js"
 
 export const OpencodeContent = opencodeContent
 export const ReportContent = reportContent
@@ -35,6 +36,15 @@ export const Plugin = define({
     const skills = yield* Skill.Service
     // Skill.Service rather than ctx.skill, whose editor can't add a skill's files.
     yield* skills.transform((editor) => {
+      for (const workflow of workflows) {
+        editor.add(Skill.Info.make({
+          id: Skill.ID.make(workflow.id),
+          name: Skill.Name.make(workflow.name),
+          path: AbsolutePath.make(`skill://${workflow.id}/SKILL.md`),
+          description: workflow.description,
+          content: workflow.content,
+        }))
+      }
       editor.add(
         Skill.Info.make({
           id: Skill.ID.make("opencode"),
