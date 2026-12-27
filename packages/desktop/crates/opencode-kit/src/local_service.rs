@@ -82,6 +82,17 @@ pub fn registration_filename(var: impl Fn(&str) -> Option<OsString>) -> &'static
 /// The files to try, in order, from an environment lookup (see the module docs).
 #[cfg(not(target_arch = "wasm32"))]
 fn candidate_paths(var: impl Fn(&str) -> Option<OsString>) -> Vec<PathBuf> {
+    if let Some(channel) = option_env!("OPENCODE_RUNE_BUILD_CHANNEL") {
+        let id = match channel {
+            "beta" => "net.nolimitsai.desktop.beta",
+            "stable" => "net.nolimitsai.desktop",
+            "dev" => "net.nolimitsai.desktop.dev",
+            _ => "net.nolimitsai.desktop.local",
+        };
+        return rune_core::dirs::AppDirs::new(id).map(|dirs| {
+            vec![dirs.data().join("profile/engine/state/opencode").join(SERVICE_FILE)]
+        }).unwrap_or_default();
+    }
     let set = |k: &str| var(k).filter(|v| !v.is_empty()).map(PathBuf::from);
     let home = rune_core::dirs::home_from(&var);
     let xdg = |k: &str, fallback: &[&str]| set(k).or_else(|| Some(fallback.iter().fold(home.clone()?, |p, part| p.join(part))));
@@ -256,6 +267,9 @@ pub fn discover_local_reach(default: &Server, registered_up: Option<bool>) -> (S
     }
     #[cfg(not(target_arch = "wasm32"))]
     {
+        if option_env!("OPENCODE_RUNE_BUILD_CHANNEL").is_some() && !explicit_env_url() {
+            return registered(default).map_or_else(|| (default.clone(), Some(false)), |server| (server, registered_up));
+        }
         discover_with_service(
             default,
             explicit_env_url(),

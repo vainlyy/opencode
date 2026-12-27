@@ -1,5 +1,5 @@
 //! Desktop's app menu off macOS (`windows-menu.tsx`): ≡ at the titlebar row's start opens
-//! "OpenCode" and its File, Edit, View, Go, Window and Help submenus (`desktop-menu.ts`, the
+//! "NoLimitsAI" and its File, Edit, View, Go, Window and Help submenus (`desktop-menu.ts`, the
 //! entries Windows shows), drawn in the window in menu-v2's standard look. An item shows its
 //! command's keys or the menu's own accelerator, and runs what Desktop's does.
 
@@ -141,7 +141,7 @@ const MENUS: [(&str, opencode_i18n::Key, &[Row]); 6] = [
         it(opencode_i18n::key!("desktop.menu.closeWindow"), Act::CloseWindow, Keys::None),
     ]),
     ("Help", opencode_i18n::key!("desktop.menu.help"), &[
-        it(opencode_i18n::key!("desktop.menu.documentation"), Act::Open("https://opencode.ai/docs"), Keys::None),
+        it(opencode_i18n::key!("desktop.menu.documentation"), Act::Open("https://nolimitsai.net/docs"), Keys::None),
         it(opencode_i18n::key!("desktop.menu.supportForum"), Act::Open("https://discord.com/invite/opencode"), Keys::None),
         it(opencode_i18n::key!("desktop.menu.exportLogs"), Act::ExportLogs, Keys::None),
         it(opencode_i18n::key!("plugin.updater.menu.check"), Act::CheckForUpdates, Keys::None),

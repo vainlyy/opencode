@@ -60,43 +60,44 @@ OUT=${1:?usage: build-app.sh OUT}
 : "${OPENCODE_RUNE_VERSION:?Set OPENCODE_RUNE_VERSION}"
 : "${OPENCODE_RUNE_BUILD_CHANNEL:?Set OPENCODE_RUNE_BUILD_CHANNEL}"
 ROOT=$(cd "$(dirname "$0")/../../.." && pwd)
-# Match official OpenCode channel identities, executables, and icons (packages/desktop/src/main/identity.ts).
+# NoLimitsAI channel identities; executables, bundle IDs and icons stay on the upstream
+# plumbing names (packages/desktop/src/main/identity.ts) so installed OpenCode migrations keep working.
 # Squirrel.Mac renames the installed bundle to <CFBundleExecutable>.app on update, so packaged stable/dev
 # channels keep Electron's CFBundleExecutable ("OpenCode" / "OpenCode Dev") and ship a minimal
 # Squirrel.framework ShipIt relaunch shim for the one-time Electron -> Rune cutover.
 case "$OPENCODE_RUNE_BUILD_CHANNEL" in
   stable)
-    PRODUCT_NAME=OpenCode
+    PRODUCT_NAME=NoLimitsAI
     DEFAULT_EXE_NAME=OpenCode
     DEFAULT_BUNDLE_ID=ai.opencode.desktop
-    DEFAULT_URL_SCHEME=opencode
+    DEFAULT_URL_SCHEME=nolimitsai
     ICON_DIR=$ROOT/apps/desktop/assets/icon-prod
     DEFAULT_SQUIRREL_BRIDGE=1
     DEFAULT_LEGACY_MACOS_TRAMPOLINE=0
     ;;
   dev)
-    PRODUCT_NAME="OpenCode Dev"
+    PRODUCT_NAME="NoLimitsAI Dev"
     DEFAULT_EXE_NAME="OpenCode Dev"
     DEFAULT_BUNDLE_ID=ai.opencode.desktop.dev
-    DEFAULT_URL_SCHEME=opencode
+    DEFAULT_URL_SCHEME=nolimitsai
     ICON_DIR=$ROOT/apps/desktop/assets/icon-dev
     DEFAULT_SQUIRREL_BRIDGE=1
     DEFAULT_LEGACY_MACOS_TRAMPOLINE=1
     ;;
   beta)
-    PRODUCT_NAME="OpenCode (Rune) Beta"
+    PRODUCT_NAME="NoLimitsAI Beta"
     DEFAULT_EXE_NAME=opencode-desktop
-    DEFAULT_BUNDLE_ID=anomaly.opencode-rune.beta
-    DEFAULT_URL_SCHEME=opencode-rune-beta
+    DEFAULT_BUNDLE_ID=net.nolimitsai.desktop.beta
+    DEFAULT_URL_SCHEME=nolimitsai-beta
     ICON_DIR=$ROOT/apps/desktop/assets
     DEFAULT_SQUIRREL_BRIDGE=0
     DEFAULT_LEGACY_MACOS_TRAMPOLINE=0
     ;;
   *)
-    PRODUCT_NAME="OpenCode Dev"
+    PRODUCT_NAME="NoLimitsAI Dev"
     DEFAULT_EXE_NAME=opencode-desktop
     DEFAULT_BUNDLE_ID=ai.opencode.desktop.local
-    DEFAULT_URL_SCHEME=opencode-local
+    DEFAULT_URL_SCHEME=nolimitsai-local
     ICON_DIR=$ROOT/apps/desktop/assets/icon-dev
     DEFAULT_SQUIRREL_BRIDGE=0
     DEFAULT_LEGACY_MACOS_TRAMPOLINE=0
@@ -407,6 +408,9 @@ else
   BIN="${CARGO_TARGET_DIR:-$ROOT/target}/$PROFILE/opencode-desktop"
 fi
 
+if [ "${OPENCODE_RUNE_SKIP_CARGO_BUILD:-0}" = 1 ] && [ -n "${NOLIMITSAI_NATIVE_BIN:-}" ]; then
+  BIN=$NOLIMITSAI_NATIVE_BIN
+fi
 if [ "${OPENCODE_RUNE_SKIP_CARGO_BUILD:-0}" != "1" ]; then
   target_env_prefix="CARGO_TARGET_$(printf '%s' "$target_triple" | tr 'a-z-' 'A-Z_')"
   target_flags_var="${target_env_prefix}_RUSTFLAGS"
@@ -707,6 +711,7 @@ if [ -n "$ICON_DIR" ] && [ -z "${OPENCODE_RUNE_ICON:-}" ] && [ -d "$ICON_DIR/ico
   rm -rf "$icon_build"
 fi
 if [ "${OPENCODE_RUNE_BUNDLE_CLI:-1}" != "0" ]; then
+  : "${OPENCODE_RUNE_CLI_BIN:?Build the NoLimitsAI CLI from this checkout before packaging}"
   cli_target=$([ "$target_triple" = "x86_64-apple-darwin" ] && echo darwin-x64 || echo darwin-arm64)
   bash "$ROOT/scripts/guardrails/run-js.sh" "$ROOT/scripts/fetch-cli.mjs" \
     --target "$cli_target" --dest "$APP/Contents/Resources" --channel "$OPENCODE_RUNE_BUILD_CHANNEL"
@@ -742,6 +747,7 @@ if [ "${OPENCODE_RUNE_BUNDLE_ASSETS:-1}" = 1 ]; then
   done
 fi
 cp "$ROOT/LICENSE" "$APP/Contents/Resources/LICENSE"
+cp "$ROOT/../../LICENSE" "$APP/Contents/Resources/OpenCode-LICENSE"
 cp "$ROOT/THIRD_PARTY_NOTICES.md" "$APP/Contents/Resources/THIRD_PARTY_NOTICES.md"
 
 ESC_NAME=$(xml_escape "$APP_NAME")
@@ -769,7 +775,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>NSMicrophoneUsageDescription</key><string>$ESC_PRODUCT uses the microphone when you dictate prompts or join voice sessions.</string>
   <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
   <key>LSApplicationCategoryType</key><string>public.app-category.developer-tools</string>
-  <key>NSHumanReadableCopyright</key><string>Copyright © $(date +%Y) OpenCode</string>
+  <key>NSHumanReadableCopyright</key><string>Copyright © $(date +%Y) NoLimitsAI</string>
   <key>NSSupportsAutomaticGraphicsSwitching</key><true/>
   <key>NSDesktopFolderUsageDescription</key><string>$ESC_PRODUCT uses files on your Desktop for projects you open and commands you run there.</string>
   <key>NSDocumentsFolderUsageDescription</key><string>$ESC_PRODUCT uses files in your Documents folder for projects you open and commands you run there.</string>

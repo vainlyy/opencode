@@ -1,5 +1,6 @@
 {
   "$schema": "https://opencode.ai/config.json",
+  "model": "7api/gpt-6.3-astra",
   "provider": {},
   "permission": {},
   "references": {

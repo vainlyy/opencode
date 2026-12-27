@@ -1,5 +1,4 @@
-//! OpenCode-specific `rune_update` configuration: dual-protocol `AnomalyFeed`
-//! (`anoma.ly/release` and `opencode.ai/update`), trust policies, and host hooks.
+//! Native updater configuration. NoLimitsAI has no configured application release feed.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -8,7 +7,6 @@ use rune_update::config::{
     DEFAULT_CHECK_INTERVAL, DEFAULT_INITIAL_DELAY, DEFAULT_MANIFEST_TIMEOUT,
     UpdaterConfig as RuneUpdaterConfig,
 };
-const DEFAULT_SERVICE_URL: &str = "https://opencode.ai/update";
 use rune_update::feed::{AnomalyFeed, AnomalyProtocol, Feed, allowed_update_url, is_loopback_http};
 use rune_update::hooks::{ExternalOpen, ProfileLease, UpdateHooks};
 use rune_update::model::BuildChannel;
@@ -17,24 +15,23 @@ use rune_update::trust::{MacTeamPolicy, SignatureMode, TrustPolicy, WindowsPubli
 #[cfg(target_os = "linux")]
 use crate::config_os::{linux_package_name, linux_wm_class};
 
-/// Channel bundle IDs eligible for macOS team updates (`packages/desktop/src/main/identity.ts`).
+/// Match `win_install::Product::channel_id` and the packaged macOS Info.plist.
 pub const TEAM_BUNDLE_ID: &str = match option_env!("OPENCODE_RUNE_BUILD_CHANNEL") {
-    Some(ch) if matches!(ch.as_bytes(), b"stable") => "ai.opencode.desktop",
-    Some(ch) if matches!(ch.as_bytes(), b"beta") => "anomaly.opencode-rune.beta",
-    _ => "ai.opencode.desktop.dev",
+    Some(ch) if matches!(ch.as_bytes(), b"stable") => "net.nolimitsai.desktop",
+    Some(ch) if matches!(ch.as_bytes(), b"beta") => "net.nolimitsai.desktop.beta",
+    Some(ch) if matches!(ch.as_bytes(), b"dev") => "net.nolimitsai.desktop.dev",
+    _ => "net.nolimitsai.desktop.local",
 };
 
 const MAC_SIGNING_TEAM: &str = "5NZ4Q7NXJ4";
 pub(crate) const LEGACY_ENV_PREFIX: &str = "OPENCODE_UPDATE";
-const HELPER_PREFIX: &str = "opencode-update-helper-";
+const HELPER_PREFIX: &str = "nolimitsai-update-helper-";
 
 pub(crate) const GUI_EXE_NAMES: &[&str] = &[
-    "OpenCode",
-    "OpenCode Dev",
+    "NoLimitsAI",
+    "NoLimitsAI Dev",
+    "NoLimitsAI Beta",
     "opencode-desktop",
-    "opencode-dev",
-    "opencode-dev-local",
-    "opencode-rune",
 ];
 
 pub(crate) const EXCLUDED_SIBLING_BINARIES: &[&str] = &[
@@ -63,7 +60,7 @@ pub(crate) fn env(name: &str) -> Option<String> {
 }
 
 pub(crate) fn debug_feed() -> Option<String> {
-    if !cfg!(debug_assertions) {
+    if !crate::SELF_UPDATE_ENABLED || !cfg!(debug_assertions) {
         return None;
     }
     #[cfg(any(target_os = "macos", target_os = "linux"))]
@@ -82,6 +79,10 @@ pub(crate) fn debug_skip_gatekeeper() -> bool {
 }
 
 pub(crate) fn harness_opt_in() -> bool {
+    // The host evaluates a harness opt-in before the environment disable switch.
+    if !crate::SELF_UPDATE_ENABLED {
+        return false;
+    }
     let update_feed = env("OPENCODE_RUNE_UPDATE_FEED");
     let release_url = env("OPENCODE_RUNE_RELEASE_URL");
     let allow = env("OPENCODE_RUNE_ALLOW_HARNESS_UPDATES");
@@ -95,14 +96,14 @@ pub(crate) fn harness_opt_in() -> bool {
 }
 
 #[cfg(target_os = "macos")]
-const NIX_MACOS_BUNDLE_ID_TAG: &[u8] = b"<string>ai.opencode.desktop.nix</string>";
+const NIX_MACOS_BUNDLE_ID_TAG: &[u8] = b"<string>net.nolimitsai.desktop.nix</string>";
 #[cfg(target_os = "macos")]
 const INFO_PLIST_MAX_BYTES: u64 = 16 * 1024;
 
-/// True when `OPENCODE_DISABLE_AUTOUPDATE` is set to `1` or `true` (case-insensitive),
-/// matching `packages/cli/src/services/updater.ts`.
+/// Use the existing disabled host state for both build and runtime opt-outs.
 pub(crate) fn env_autoupdate_disabled() -> bool {
-    env("OPENCODE_DISABLE_AUTOUPDATE").is_some_and(|v| v == "1" || v.eq_ignore_ascii_case("true"))
+    !crate::SELF_UPDATE_ENABLED
+        || env("OPENCODE_DISABLE_AUTOUPDATE").is_some_and(|v| v == "1" || v.eq_ignore_ascii_case("true"))
 }
 
 #[cfg(unix)]
@@ -164,7 +165,7 @@ pub(crate) fn is_nix_install() -> bool {
 }
 
 pub(crate) fn active_service_url() -> String {
-    debug_feed().unwrap_or_else(|| DEFAULT_SERVICE_URL.to_owned())
+    debug_feed().unwrap_or_default()
 }
 
 fn is_unified_service(service_base: &str) -> bool {
@@ -272,12 +273,13 @@ pub(crate) fn build_updater_config() -> RuneUpdaterConfig {
         .with_user_agent(user_agent)
         .with_manifest_timeout(manifest_timeout());
 
-    cfg.app_slug = "opencode-rune".to_owned();
+    cfg.app_slug = "nolimitsai".to_owned();
     cfg.bundle_id = bundle_id_for_os();
     cfg.initial_delay = initial_delay();
     cfg.check_interval = DEFAULT_CHECK_INTERVAL;
     cfg.auto_check = crate::auto_check_enabled();
-    cfg.auto_install_on_ready = env("OPENCODE_RUNE_AUTO_INSTALL_ON_READY").as_deref() == Some("1");
+    cfg.auto_install_on_ready = crate::SELF_UPDATE_ENABLED
+        && env("OPENCODE_RUNE_AUTO_INSTALL_ON_READY").as_deref() == Some("1");
     cfg.install_on_quit = crate::install_on_quit_enabled();
     cfg.updates_dir = crate::updates_dir();
     cfg.gui_exe_names = GUI_EXE_NAMES.iter().map(|s| (*s).to_owned()).collect();
@@ -355,7 +357,7 @@ pub(crate) fn build_feed(service: &str, feed_channel: &str) -> Arc<dyn Feed> {
     } else {
         AnomalyProtocol::Auto
     };
-    Arc::new(AnomalyFeed::new(service, "opencode", artifact, feed_channel).with_protocol(protocol))
+    Arc::new(AnomalyFeed::new(service, "nolimitsai", artifact, feed_channel).with_protocol(protocol))
 }
 
 /// Parses a raw `rune-update` apply-failure string (`"Could not install <ver>: <why>"` on

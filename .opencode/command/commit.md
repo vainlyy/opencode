@@ -1,6 +1,6 @@
 ---
 description: git commit and push
-model: opencode/kimi-k2.5
+model: 7api/gpt-6.3-astra#max
 subtask: true
 ---
 

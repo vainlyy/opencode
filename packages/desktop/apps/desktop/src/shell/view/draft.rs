@@ -213,7 +213,10 @@ pub(crate) fn draft_page(s: &App, p: &Pal, panel_sz: (f32, f32)) -> El {
         .key("draft-content")
         .w_full()
         .max_w(880.0)
-        .child(crate::egg::view::wordmark(s, p, width, above_h.map(|a| 48.0 + a), p.dark))
+        .child(row().key("draft-brand").w_full().justify_center()
+            .child(opencode_ui::brand::wordmark(p.dark, if width > 0.0 && width < 400.0 { 24.0 } else { 36.0 })))
+        .children(super::account::local(s).then(|| row().w_full().justify_center().mt(16.0)
+            .child(super::account::actions(s, p))))
         .children((!draft_pills.is_empty()).then(|| {
             row().key("activity-lane").w_full().mt(16.0).mb(-24.0).gap(6.0).center_y().children(draft_pills)
         }))
@@ -243,7 +246,7 @@ pub(crate) fn draft_page(s: &App, p: &Pal, panel_sz: (f32, f32)) -> El {
         .child(above)
         .child(col().key("draft-column").w_full().px(24.0).center().child(content))
         .child(el().key("below").grow(0.7))
-        .children(super::home::tip::new_session(s, p));
+        .children((!super::account::local(s)).then(|| super::home::tip::new_session(s, p)).flatten());
     #[cfg(not(target_arch = "wasm32"))]
     let root = root.children(crate::egg::view::over(s, p));
     root

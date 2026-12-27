@@ -92,6 +92,7 @@ fn apply_unix_shell_env(env: &mut BTreeMap<String, String>, shell_env: &BTreeMap
 }
 
 fn apply_service_overrides(env: &mut BTreeMap<String, String>, isolated: bool) {
+    apply_engine_profile(env);
     env.insert("OPENCODE_EXPERIMENTAL_ICON_DISCOVERY".into(), "true".into());
     env.insert("OPENCODE_EXPERIMENTAL_FILEWATCHER".into(), "true".into());
     env.insert("OPENCODE_CLIENT".into(), "desktop".into());
@@ -101,6 +102,25 @@ fn apply_service_overrides(env: &mut BTreeMap<String, String>, isolated: bool) {
     }
 
     apply_loopback_no_proxy(env);
+}
+
+/// Keep the beta's session database, provider credentials, service registration
+/// and settings independent of the system OpenCode CLI and other desktop apps.
+pub(super) fn apply_engine_profile(env: &mut BTreeMap<String, String>) {
+    let Some(data) = super::host::data_dir() else { return };
+    let root = data.join("engine");
+    for (key, child) in [("XDG_DATA_HOME", "data"), ("XDG_CACHE_HOME", "cache"),
+        ("XDG_STATE_HOME", "state"), ("XDG_CONFIG_HOME", "config")] {
+        env.insert(key.into(), root.join(child).to_string_lossy().into_owned());
+    }
+    for key in ["OPENCODE_CONFIG", "OPENCODE_CONFIG_DIR", "OPENCODE_CONFIG_CONTENT", "OPENCODE_DATABASE",
+        "OPENCODE_DESKTOP_SERVER_CHANNEL", "OPENCODE_DESKTOP_CLI_DEV", "OPENCODE_SERVER_URL",
+        "OPENCODE_SERVER_PASSWORD", "OPENCODE_PASSWORD", "OPENCODE_AUTH_CONTENT"] {
+        env.remove(key);
+    }
+    env.insert("OPENCODE_CONFIG_DIR".into(), root.join("config/opencode").to_string_lossy().into_owned());
+    env.insert("OPENCODE_DISABLE_AUTOUPDATE".into(), "1".into());
+    env.insert("OPENCODE_DISABLE_PROJECT_CONFIG".into(), "1".into());
 }
 
 /// Full user environment merged with the cached Unix login-shell environment, for plugin child

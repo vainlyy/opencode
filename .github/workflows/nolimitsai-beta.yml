@@ -1,0 +1,50 @@
+name: NoLimitsAI Beta (Windows x64)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows-x64:
+    runs-on: windows-2025
+    timeout-minutes: 180
+    env:
+      HUSKY: "0"
+      CARGO_INCREMENTAL: "0"
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+        env:
+          GIT_CONFIG_COUNT: "2"
+          GIT_CONFIG_KEY_0: core.longpaths
+          GIT_CONFIG_VALUE_0: "true"
+          GIT_CONFIG_KEY_1: core.autocrlf
+          GIT_CONFIG_VALUE_1: "false"
+
+      - name: Set up Bun and install locked workspace dependencies
+        uses: ./.github/actions/setup-bun
+        with:
+          cache: "false"
+
+      - name: Install the desktop workspace's pinned Rust toolchain
+        working-directory: packages/desktop
+        shell: pwsh
+        run: rustup toolchain install
+
+      - name: Build the fork CLI and portable desktop
+        shell: pwsh
+        run: ./script/nolimitsai-windows.ps1
+
+      - name: Upload portable ZIP and SHA-256 checksum
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: NoLimitsAI-Beta-windows-x64
+          path: |
+            dist/nolimitsai-beta/*.zip
+            dist/nolimitsai-beta/*.zip.sha256
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14

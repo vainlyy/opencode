@@ -379,6 +379,10 @@ fn resolve_uncached(env: &BTreeMap<String, String>, isolated: bool) -> Result<Re
         });
     }
 
+    // An upstream CLI has no NoLimitsAI login. Never silently substitute it.
+    if option_env!("OPENCODE_RUNE_BUILD_CHANNEL").is_some() {
+        return Err("NoLimitsAI engine missing. Reinstall the complete app bundle.".into());
+    }
     // 3. System-installed opencode CLI or official OpenCode Desktop's CLI.
     if let Some(command) = find_system_or_official_cli(env) {
         return Ok(ResolvedCli { version: None, command, staged_binary: None, bundled: false });
@@ -751,7 +755,7 @@ fn find_official_staged_cli() -> Option<PathBuf> {
 fn find_official_app_cli() -> Option<PathBuf> {
     let mut candidates: Vec<PathBuf> = Vec::new();
     #[cfg(target_os = "macos")]
-    for app in ["OpenCode.app", "OpenCode Beta.app", "OpenCode Dev.app"] {
+    for app in ["NoLimitsAI.app", "NoLimitsAI Dev.app", "OpenCode.app", "OpenCode Beta.app", "OpenCode Dev.app"] {
         candidates.push(PathBuf::from("/Applications").join(app).join("Contents/Resources/opencode-cli"));
         if let Some(home) = rune::dirs::home_from(|k| std::env::var_os(k)) {
             candidates.push(home.join("Applications").join(app).join("Contents/Resources/opencode-cli"));

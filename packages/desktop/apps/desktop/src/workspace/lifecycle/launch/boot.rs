@@ -109,12 +109,12 @@ pub fn unwind_check_if_asked() {
     std::process::exit(if caught && alone && dropped == 34 { 0 } else { 1 });
 }
 
-/// Window title (`"OpenCode"` on stable, `"OpenCode Dev"` on dev/local, or `OPENCODE_RUNE_WINDOW_TITLE`).
+/// Window title (`"NoLimitsAI"` on stable, `"NoLimitsAI Dev"` on dev/local, or `OPENCODE_RUNE_WINDOW_TITLE`).
 pub fn window_title() -> &'static str {
     #[cfg(not(target_arch = "wasm32"))]
     let fallback = win_install::default_name(option_env!("OPENCODE_RUNE_BUILD_CHANNEL"));
     #[cfg(target_arch = "wasm32")]
-    let fallback = match option_env!("OPENCODE_RUNE_BUILD_CHANNEL") { Some("stable") => "OpenCode", Some("beta") => "OpenCode (Rune) Beta", _ => "OpenCode Dev" };
+    let fallback = match option_env!("OPENCODE_RUNE_BUILD_CHANNEL") { Some("stable") => "NoLimitsAI", Some("beta") => "NoLimitsAI Beta", _ => "NoLimitsAI Dev" };
     option_env!("OPENCODE_RUNE_WINDOW_TITLE").unwrap_or(fallback)
 }
 
@@ -145,7 +145,7 @@ pub fn product() -> win_install::Product {
 /// single-instance lock is its `userData` folder's. Every build (installed, another channel, a
 /// release build from a checkout) shares that folder and its database, which the running process
 /// holds locked, so a second one hands its links over rather than start without its state.
-/// Debug builds have a folder of their own, and runs with their own `RUNE_DIRS_ROOT` their root.
+/// Unchannelled builds use the local profile; `RUNE_DIRS_ROOT` relocates it for scratch runs.
 #[cfg(not(target_arch = "wasm32"))]
 pub fn instance_id() -> String {
     use rune_sha::Sha256;
@@ -467,8 +467,16 @@ fn probe(server: &Server, discover: bool, grace: Duration, mut registered_up: Op
     let mut pause = Duration::from_millis(250);
     loop {
         let tried = Instant::now();
-        // Finding the server tried its address: it isn't tried again here.
-        let (actual, up) = if discover { opencode_kit::local_service::discover_local_reach(server, registered_up.take()) } else { (server.clone(), None) };
+        // Implicit discovery requires this profile's registration. A listener on the
+        // default port alone may belong to a separate OpenCode installation.
+        let (actual, up) = if discover {
+            match opencode_kit::local_service::registered(server) {
+                Some(actual) => (actual, registered_up.take()),
+                None => (server.clone(), Some(false)),
+            }
+        } else {
+            (server.clone(), None)
+        };
         if up.unwrap_or_else(|| actual.reachable()) { return (actual, true); }
         let left = grace.saturating_sub(start.elapsed());
         if left.is_zero() { return (actual, false); }
@@ -552,6 +560,7 @@ pub(super) fn spawn_probe_waking(s: &App, beta_tabs: bool, fallback_fixture: boo
     }
     #[cfg(not(target_arch = "wasm32"))]
     {
+        let beta_tabs = beta_tabs && !crate::dirs::official().is_empty();
         // The session the window restores, when it's the app's own server's: its newest page is
         // read with the first reads, not a round trip after them.
         let page = match &*s.route {
@@ -592,15 +601,8 @@ pub(super) fn spawn_probe_waking(s: &App, beta_tabs: bool, fallback_fixture: boo
             };
             let (actual, reached, start_err) = match sidecar_result {
                 Some(Ok(actual)) => (actual, true, None),
-                Some(Err(err)) => {
-                    if crate::servers::sidecar::bundled_probe_version().is_none() {
-                        let plain = crate::servers::dev_fallback_server();
-                        let (actual, reached) = probe(&plain, false, Duration::ZERO, None);
-                        (actual, reached, Some(err))
-                    } else {
-                        (server.clone(), false, Some(err))
-                    }
-                }
+                // A failed managed launch must not attach to an unrelated OpenCode on :4096.
+                Some(Err(err)) => (server.clone(), false, Some(err)),
                 None if !discover_local => (server.clone(), true, None),
                 None => {
                     let (actual, reached) = probe(&server, discover_local, grace, registered_up);

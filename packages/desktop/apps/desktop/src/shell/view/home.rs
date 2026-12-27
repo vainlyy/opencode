@@ -139,6 +139,7 @@ pub(super) fn shared_stamp(s: &App, p: &Pal) -> u64 {
     let mut h = std::hash::DefaultHasher::new();
     (
         super::shell_region_stamp(p),
+        s.catalogs_stamp(),
         crate::speech::listening(s),
         (s.home_folder().is_some(), s.settings.start_in, crate::start_location::server_directory(s)),
         (super::project_servers_stamp(), crate::projects::home::store_version(), s.session_search.version()),
@@ -245,6 +246,9 @@ pub(crate) fn home(s: &App, p: &Pal, [panel_w, panel_h]: [f32; 2], window: [f32;
         .build::<App>(p, viewport, col().key("home-content").w_full().items_center().child(grid))
         .grow(1.0);
     let mut page = col().key("home-page").grow(1.0).w_full().h_full().children(crate::speech::listening(s).then(home_heading));
+    if super::account::local(s) {
+        page = page.child(account_bar(s, p, grid_max, pad, panel));
+    }
     if tier == Tier::Narrow {
         // `relative z-40 -mb-3 shrink-0 px-3 pt-3`.
         // Stacks over the Home scroller only, not over the shell's drawer scrim.
@@ -257,6 +261,15 @@ pub(crate) fn home(s: &App, p: &Pal, [panel_w, panel_h]: [f32; 2], window: [f32;
         page = page.child(projects::utility(p, false).key("home-utility-foot").px(12.0).py(8.0));
     }
     page
+}
+
+fn account_bar(s: &App, p: &Pal, max: f32, pad: f32, width: f32) -> El {
+    let bar = if width < 470.0 { col() } else { row().center_y().justify_between() };
+    col().key("nl-account-bar").items_center().w_full().child(
+        bar.w_full().max_w(max).px(pad).py(12.0).gap(10.0)
+            .child(opencode_ui::brand::wordmark(p.dark, 19.0))
+            .child(super::account::actions(s, p)),
+    )
 }
 
 /// How far in from the page's end the sessions column's gutter ends: the grid is centred at most
